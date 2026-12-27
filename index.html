@@ -12,6 +12,9 @@
 <header class="top"><div class="brand">🏸 RAYONG BADMINTON BOOKING<small>ระบบจองสนาม • สมาชิก • คูปอง • จัดการสาขา</small></div><div class="top-actions" id="topActions"><button class="secondary" onclick="showLogin()">เข้าสู่ระบบ</button><button onclick="showRegister()">สมัครสมาชิก</button></div></header>
 <main class="wrap" id="app"></main><div class="footer">ระบบจองสนามแบดมินตัน • เชื่อมต่อ Supabase <span id="dbConnectionStatus" class="pill orange">กำลังตรวจสอบฐานข้อมูล…</span></div>
 <script>
+// Global time helpers: booking and schedule views call these from inline handlers.
+window.timeToMinutes = window.timeToMinutes || function(t){ const parts=String(t||'00:00').split(':').map(Number); return (parts[0]||0)*60+(parts[1]||0); };
+window.minutesToTime = window.minutesToTime || function(n){ const h=Math.floor(n/60), m=n%60; return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); };
 const branches=[
 {id:'modern',name:'โมเดิร์นแบดมินตัน',courts:4,price:160,openTime:'09:00',closeTime:'23:00'},
 {id:'stadium',name:'สนามกีฬา อบจ.ระยอง',courts:8,price:160,openTime:'16:00',closeTime:'23:00',priceSlots:[{start:'16:00',end:'23:00',price:160}]},
