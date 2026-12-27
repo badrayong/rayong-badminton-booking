@@ -1,0 +1,73 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supabase Connection Test</title>
+</head>
+<body>
+  <h2>Rayong Badminton - Database Test</h2>
+  <p id="status">กำลังเชื่อมต่อ...</p>
+  <pre id="result"></pre>
+
+  <script type="module">
+    import { createClient } from
+      'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'https://whgyaulbgeddiegkuflx.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_ElIze85NGsDWJAxYILhNZw_OlnyB4J1';
+
+    const supabase = createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY
+    );
+
+    const status = document.getElementById('status');
+    const result = document.getElementById('result');
+
+    async function testDatabase() {
+      status.textContent = 'กำลังอ่านข้อมูลจากฐานข้อมูล...';
+
+      const { data: branches, error: branchError } =
+        await supabase
+          .from('branches')
+          .select('id, code, name, is_active')
+          .eq('is_active', true);
+
+      if (branchError) {
+        status.textContent = 'เชื่อมต่อไม่สำเร็จ';
+        result.textContent = branchError.message;
+        return;
+      }
+
+      const { data: courts, error: courtError } =
+        await supabase
+          .from('courts')
+          .select('id, branch_id, court_number, is_active')
+          .eq('is_active', true);
+
+      if (courtError) {
+        status.textContent = 'อ่านข้อมูลคอร์ทไม่สำเร็จ';
+        result.textContent = courtError.message;
+        return;
+      }
+
+      status.textContent = 'เชื่อมต่อ Supabase สำเร็จ';
+
+      result.textContent = JSON.stringify({
+        branch_count: branches.length,
+        court_count: courts.length,
+        branches: branches.map(branch => ({
+          name: branch.name,
+          courts: courts.filter(
+            court => court.branch_id === branch.id
+          ).length
+        }))
+      }, null, 2);
+    }
+
+    testDatabase();
+  </script>
+</body>
+</html>
