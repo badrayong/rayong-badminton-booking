@@ -10,7 +10,7 @@
 </style></head>
 <body>
 <header class="top"><div class="brand">🏸 RAYONG BADMINTON BOOKING<small>ระบบจองสนาม • สมาชิก • คูปอง • จัดการสาขา</small></div><div class="top-actions" id="topActions"><button class="secondary" onclick="showLogin()">เข้าสู่ระบบ</button><button onclick="showRegister()">สมัครสมาชิก</button></div></header>
-<main class="wrap" id="app"></main><div class="footer">ระยะทดสอบการเชื่อมต่อ • รายชื่อสาขาและจำนวนคอร์ทอ่านจาก Supabase • ระบบจอง/ชำระเงิน/Login ยังไม่เปิดใช้งานจริง <span id="dbConnectionStatus" class="pill orange">กำลังตรวจสอบฐานข้อมูล…</span></div>
+<main class="wrap" id="app"></main><div class="footer">ระบบจองสนามแบดมินตัน • เชื่อมต่อ Supabase <span id="dbConnectionStatus" class="pill orange">กำลังตรวจสอบฐานข้อมูล…</span></div>
 <script>
 const branches=[
 {id:'modern',name:'โมเดิร์นแบดมินตัน',courts:4,price:160,openTime:'09:00',closeTime:'23:00'},
@@ -56,8 +56,43 @@ function toggleCourt(n){let i=selectedCourts.indexOf(n);if(i>=0)selectedCourts.s
 function refreshCourts(){if(view!=='booking')return;let date=document.getElementById('bookDate')?.value,start=document.getElementById('bookStart')?.value,hours=Math.max(1,Number(document.getElementById('bookHours')?.value||1)),end=addHours(start,hours);let b=branch(branchId);for(let n=1;n<=b.courts;n++){let btn=document.getElementById('court'+n);if(!btn)continue;let ruleError=courtBookingRuleError(b.id,n,date,start,hours);let busy=isUnavailable(b.id,n,date,start,end)||!!ruleError;btn.className='court'+(busy?' busy':'')+(selectedCourts.includes(n)?' selected':'');btn.disabled=busy&&!selectedCourts.includes(n);btn.textContent=`คอร์ท ${n}${busy?' · ไม่ว่าง':''}`}let total=selectedCourts.length*bookingCost(b,start,hours);let cp=document.getElementById('bookingCoupon')?.value;let purchase=db.purchases.find(p=>String(p.id)===String(cp));let units=selectedCourts.length*hours;let discount=purchase?Math.min(units,purchase.remaining)*(total/Math.max(1,units)):0;document.getElementById('selectionSummary').textContent=selectedCourts.length?`${selectedCourts.length} คอร์ท × ${hours} ชม. = ${money(total)}${purchase?' · ใช้คูปอง '+Math.min(units,purchase.remaining)+' คอร์ท-ชั่วโมง · คงชำระ '+money(total-discount):''}`:'ยังไม่ได้เลือกคอร์ท'}
 function addHours(t,h){let [a,b]=t.split(':').map(Number),d=a*60+b+h*60;return String(Math.floor(d/60)%24).padStart(2,'0')+':'+String(d%60).padStart(2,'0')}
 function createBooking(){let date=document.getElementById('bookDate').value,start=document.getElementById('bookStart').value,hours=Number(document.getElementById('bookHours').value),end=addHours(start,hours),name=document.getElementById('customerName').value.trim(),phone=document.getElementById('customerPhone').value.trim();if(session?.role==='admin'&&date>localToday()){}else if(session?.role!=='admin'&&date<localToday())return alert('ไม่สามารถบันทึกย้อนหลังได้');if(!selectedCourts.length)return alert('กรุณาเลือกคอร์ท');if(selectedCourts.length>4)return alert('เลือกได้สูงสุด 4 คอร์ท');if(!name)return alert('กรุณากรอกชื่อผู้จอง');if((!session||!['admin','staff'].includes(session.role))&&!phone)return alert('กรุณากรอกเบอร์โทรศัพท์');if(hours<1||hours>24)return alert('ระบุจำนวนชั่วโมง 1–24 ชั่วโมง');let timeRuleError=bookingTimeRuleError(start,hours);if(timeRuleError)return alert(timeRuleError);let courtRuleError=selectedCourts.map(n=>courtBookingRuleError(branchId,n,date,start,hours)).find(Boolean);if(courtRuleError)return alert(courtRuleError);if(selectedCourts.some(n=>isUnavailable(branchId,n,date,start,end)))return alert('มีคอร์ทถูกจองหรือล็อกในช่วงเวลานี้ กรุณาเลือกใหม่');let b=branch(branchId),paymentMethod=(session&&['admin','staff'].includes(session.role)?(document.getElementById('bookingPaymentMethod')?.value||'transfer'):'transfer'),units=selectedCourts.length*hours,couponId=document.getElementById('bookingCoupon')?.value||'',purchase=db.purchases.find(p=>String(p.id)===String(couponId));if(purchase){let reserved=db.bookings.filter(x=>x.couponPurchaseId===purchase.id&&x.status==='pending').reduce((sum,x)=>sum+(x.couponUnits||0),0);if(purchase.remaining-reserved<units)return alert(`คูปองเหลือไม่พอ ต้องใช้ ${units} ชั่วโมงสนาม`)}let item={id:Date.now(),branch:branchId,courts:[...selectedCourts],date,start,end,hours,name,phone,member:session?.role==='member'?session.username:null,couponPurchaseId:purchase?.id||null,couponUnits:purchase?units:0,amount:selectedCourts.length*bookingCost(b,start,hours)-(purchase?units*bookingCost(b,start,hours)/Math.max(1,hours):0),status:paymentMethod==='cash'?'paid':'pending',paymentMethod,paidAt:paymentMethod==='cash'?new Date().toISOString():null,slip:null,paymentDeadlineAt:(paymentMethod==='transfer'&&!(session&&['admin','staff'].includes(session.role)))?Date.now()+10*60*1000:null,createdByStaff:!!(session&&['admin','staff'].includes(session.role)),createdBy:session?.username||null,created:new Date().toISOString()};db.bookings.push(item);lastBookingId=item.id;save();alert(session&&['admin','staff'].includes(session.role)?(paymentMethod==='cash'?'บันทึกการจองและรับเงินสดเรียบร้อย':'บันทึกการจองให้ลูกค้าเรียบร้อย สามารถแนบสลิปภายหลังได้จากหน้ารายการจอง'):'สร้างรายการจองแล้ว กรุณาโอนเงินและแนบสลิป');selectedCourts=[];if(adminReturnToSchedule){adminReturnToSchedule=false;window.scheduleDate=date;window.adminBookingDate=null;adminTab='schedule';view='admin';render()}else render()}
-function login(el){el.innerHTML=`<div class="loginbox panel"><h2>เข้าสู่ระบบ</h2><p class="muted small">สมาชิกและเจ้าหน้าที่ใช้หน้าเข้าสู่ระบบเดียวกัน</p><div class="field"><label>Username</label><input id="uname" placeholder="Username"></div><div class="field"><label>Password</label><input id="pass" type="password" placeholder="Password"></div><button style="width:100%" onclick="doLogin()">เข้าสู่ระบบ</button><div class="notice warning">ระบบ Login จริงกำลังอยู่ระหว่างเชื่อม Supabase Auth กรุณารอการเปิดใช้งานจากผู้ดูแลระบบ</div><button class="secondary" onclick="showRegister()">สมัครสมาชิกใหม่</button></div>`}
-function doLogin(){let u=document.getElementById('uname').value,p=document.getElementById('pass').value;let x=db.users.find(a=>a.username===u&&a.password===p)||db.members.find(a=>a.username===u&&a.password===p);if(!x||x.role==='staff'&&x.active===false)return alert(x?.active===false?'บัญชี Staff นี้ถูกปิดใช้งาน กรุณาติดต่อ Admin':'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');session=x;if(x.role==='staff'){let assigned=userBranches(x);scheduleBranch=assigned[0]||null;adminTab='schedule';window.scheduleDate=localToday();view='admin'}else view=x.role==='admin'?'admin':'member';render()}
+function login(el){el.innerHTML=`<div class="loginbox panel"><h2>เข้าสู่ระบบ</h2><p class="muted small">สมาชิกและเจ้าหน้าที่ใช้หน้าเข้าสู่ระบบเดียวกัน</p><div class="field"><label>อีเมลที่ใช้สมัครบัญชี</label><input id="uname" type="email" autocomplete="username" placeholder="name@example.com"></div><div class="field"><label>Password</label><input id="pass" type="password" autocomplete="current-password" placeholder="รหัสผ่าน"></div><button id="loginButton" style="width:100%" onclick="doLogin()">เข้าสู่ระบบ</button><div class="notice">ใช้บัญชี Admin หรือ Staff ที่สร้างไว้ใน Supabase Auth</div><button class="secondary" onclick="showRegister()">สมัครสมาชิกใหม่</button></div>`}
+async function doLogin(){
+  const email=document.getElementById('uname')?.value.trim();
+  const password=document.getElementById('pass')?.value||'';
+  const btn=document.getElementById('loginButton');
+  if(!email||!password)return alert('กรุณากรอกอีเมลและรหัสผ่าน');
+  if(!window.rayongSupabase)return alert('ระบบกำลังเชื่อมต่อ Supabase กรุณารอสักครู่แล้วลองใหม่');
+  if(btn){btn.disabled=true;btn.textContent='กำลังตรวจสอบ…'}
+  try{
+    const sb=window.rayongSupabase;
+    const {data:authData,error:authError}=await sb.auth.signInWithPassword({email,password});
+    if(authError)throw authError;
+    const authUser=authData.user;
+    if(!authUser)throw new Error('ไม่พบข้อมูลบัญชีผู้ใช้');
+    const {data:profile,error:profileError}=await sb.from('profiles').select('id,display_name,phone,role,is_active').eq('id',authUser.id).single();
+    if(profileError)throw new Error('อ่านข้อมูลโปรไฟล์ไม่สำเร็จ: '+profileError.message);
+    if(!profile||profile.is_active!==true){await sb.auth.signOut();throw new Error('บัญชีนี้ยังไม่เปิดใช้งาน กรุณาติดต่อ Admin');}
+    const role=String(profile.role||'').toLowerCase();
+    if(!['admin','staff','member'].includes(role)){await sb.auth.signOut();throw new Error('บัญชีนี้ไม่มี Role ที่ระบบรองรับ');}
+    let branchIds=[];
+    if(role==='staff'){
+      const {data:accessRows,error:accessError}=await sb.from('staff_branch_access').select('branch_id').eq('staff_id',authUser.id);
+      if(accessError)throw new Error('อ่านสิทธิ์สาขาไม่สำเร็จ: '+accessError.message);
+      const remoteIds=(accessRows||[]).map(x=>x.branch_id);
+      branchIds=branches.filter(b=>remoteIds.includes(b.supabaseId)).map(b=>b.id);
+      if(!branchIds.length){await sb.auth.signOut();throw new Error('บัญชี Staff ยังไม่ได้รับมอบหมายสาขา กรุณาติดต่อ Admin');}
+    }
+    session={id:authUser.id,username:authUser.email||email,name:profile.display_name||authUser.email,phone:profile.phone||'',role,active:true,branchIds};
+    if(role==='staff'){scheduleBranch=branchIds[0];adminTab='schedule';window.scheduleDate=localToday();view='admin';}
+    else view=role==='admin'?'admin':'member';
+    render();
+  }catch(err){
+    console.error('Supabase login error:',err);
+    alert(err.message==='Invalid login credentials'?'อีเมลหรือรหัสผ่านไม่ถูกต้อง':(err.message||'เข้าสู่ระบบไม่สำเร็จ'));
+    try{await window.rayongSupabase?.auth.signOut()}catch(_){}
+  }finally{if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent='เข้าสู่ระบบ'}}
+}
 function showLogin(){view='login';render()}
 function showRegister(){view='register';render()}
 function register(el){el.innerHTML=`<div class="loginbox panel"><h2>สมัครสมาชิก</h2><div class="field"><label>ชื่อ-นามสกุล</label><input id="regName"></div><div class="field"><label>เบอร์โทรศัพท์</label><input id="regPhone"></div><div class="field"><label>Username</label><input id="regUser"></div><div class="field"><label>Password</label><input id="regPass" type="password"></div><button style="width:100%" onclick="doRegister()">สร้างบัญชีสมาชิก</button></div>`}
@@ -123,6 +158,7 @@ expirePendingBookings();setInterval(updateCountdowns,1000);setInterval(()=>{if(v
     try {
       const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
       const supabase = createClient(cfg.url, cfg.publishableKey);
+      window.rayongSupabase = supabase;
       const [{ data: remoteBranches, error: branchError },
              { data: remoteCourts, error: courtError }] = await Promise.all([
         supabase.from('branches').select('id, code, name, is_active').order('name'),
